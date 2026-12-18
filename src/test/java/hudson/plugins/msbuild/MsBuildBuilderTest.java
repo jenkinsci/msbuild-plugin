@@ -135,6 +135,17 @@ class MsBuildBuilderTest {
         assertArrayEquals(new String[] {"/a", "/b"},
                 MsBuildBuilder.splitWholeVariable("%${N}%", env, Map.of(), none, false));
         assertNull(MsBuildBuilder.splitWholeVariable("%${N}%", env, Map.of(), none, true));
+        // a value with the character the placeholders are made of, or with thousands of build variables in it,
+        // is not compared and stays one argument
+        assertNull(MsBuildBuilder.splitWholeVariable("${P}", new EnvVars("P", "/p:A=x\u0001 /m"), Map.of("V", "x"),
+                none, false));
+        Map<String, String> many = new HashMap<>();
+        StringBuilder all = new StringBuilder();
+        for (int i = 0; i < 6001; i++) {
+            many.put("N" + i, "v" + i + ";");
+            all.append("v").append(i).append("; ");
+        }
+        assertNull(MsBuildBuilder.splitWholeVariable("${ALL}", new EnvVars("ALL", all.toString()), many, none, false));
         // a BuildVariableContributor may hand out a null name or value
         Map<String, String> odd = new HashMap<>();
         odd.put(null, "x");
@@ -164,6 +175,7 @@ class MsBuildBuilderTest {
                 MsBuildBuilder.expandArgument("/p:T=${SP};V=${V};L=x y", expand));
         // nothing to protect: no separator from a variable
         assertEquals("/p:T=a b;V=1.0", MsBuildBuilder.expandArgument("/p:T=${SP};V=${OK}", expand));
+        assertEquals("/p:T=1.0,V=\"A,B\"", MsBuildBuilder.expandArgument("/p:T=${OK},V=${C}", expand));
         assertEquals("/p:D=\"1.0;x\"", MsBuildBuilder.expandArgument("/p:D=\"${OK};x\"", expand));
         // a variable that is a whole property is meant to hold several
         assertEquals("/p:A=1;B=2;C=3", MsBuildBuilder.expandArgument("/p:${PROPS};C=3", expand));
@@ -206,6 +218,35 @@ class MsBuildBuilderTest {
                 new ArgumentListBuilder("msbuild.exe", "/p:V=a b\";Injected=yes;\"", "t.proj")));
         assertEquals(1, MsBuildBuilder.misreadArgument(
                 new ArgumentListBuilder("msbuild.exe", "/t:a b\",Evil,\"", "t.proj")));
+        // an empty argument leaves no piece
+        assertEquals(2, MsBuildBuilder.misreadArgument(new ArgumentListBuilder("msbuild.exe", "/m", "")));
+    }
+
+    @Test
+    void splitsAndUnquotesLikeMsBuild() {
+        assertEquals(List.of("a", "\"b c\"", "d"), MsBuildBuilder.splitUnquoted("a  \"b c\"\td"));
+        // "" inside quotes is a literal quote that ends them, \" a literal quote
+        assertEquals(List.of("\"a\"\"", "b\""), MsBuildBuilder.splitUnquoted("\"a\"\" b\""));
+        assertEquals(List.of("\"a\\\" b\""), MsBuildBuilder.splitUnquoted("\"a\\\" b\""));
+        assertEquals("a\" b\\", MsBuildBuilder.unquote("\"a\"\" b\\\\\""));
+        assertEquals("a\"b\\", MsBuildBuilder.unquote("a\\\"b\\"));
+        for (char c : new char[] {' ', '\t', '\n', '\r', '\u000B', '\u0085', '\u00A0', '\u2007', '\u2028', '\u2029',
+                '\u3000'}) {
+            assertTrue(MsBuildBuilder.isDotNetWhiteSpace(c), Integer.toHexString(c));
+        }
+        for (char c : new char[] {'\b', '\u000E', 'a', '"', '\u200B', '\uFEFF'}) {
+            assertFalse(MsBuildBuilder.isDotNetWhiteSpace(c), Integer.toHexString(c));
+        }
+    }
+
+    @Test
+    void secretValues() {
+        // credentials are sensitive without being build variables; an empty or unknown secret has no value to find
+        EnvVars env = new EnvVars("TOKEN", "t0ken", "MULTI", "a\r\nb");
+        Map<String, String> buildVariables = new HashMap<>(Map.of("PW", "s3cret", "EMPTY", "", "MULTI", "a\r\nb"));
+        buildVariables.put("NULL", null);
+        assertEquals(Set.of("s3cret", "t0ken", "a\r\nb", "a b"), MsBuildBuilder.secretValues(
+                Set.of("PW", "TOKEN", "EMPTY", "NULL", "MULTI", "UNKNOWN"), env, buildVariables));
     }
 
     @Test
@@ -455,6 +496,11 @@ class MsBuildBuilderTest {
 
         Run run = run(r, new MsBuildBuilder(null, null, "", false, false, false, true));
 
+        assertEquals(windows("\"msbuild.exe", "&&", "exit", "%%ERRORLEVEL%%\""), run.launcher.lastCommand());
+        r.assertLogNotContains("is not configured", run.build);
+
+        // the entry of the build step for no installation
+        run = run(r, new MsBuildBuilder("(Default)", null, "", false, false, false, true));
         assertEquals(windows("\"msbuild.exe", "&&", "exit", "%%ERRORLEVEL%%\""), run.launcher.lastCommand());
         r.assertLogNotContains("is not configured", run.build);
 
@@ -752,6 +798,26 @@ class MsBuildBuilderTest {
         Run run = run(r, p, new MsBuildBuilder("VS", null, "", false, false, false, true), null);
 
         assertTrue(line(run).contains(" /p:V=\"1;Injected=yes\" "), line(run));
+
+        p = r.createFreeStyleProject();
+        p.addProperty(new ParametersDefinitionProperty(new StringParameterDefinition("V", "1;Injected=\"yes\"")));
+        run = run(r, p, new MsBuildBuilder("VS", null, "", false, false, false, true), null);
+        r.assertBuildStatus(Result.FAILURE, run.build);
+        r.assertLogContains("The argument /p:V=%V% cannot be passed to msbuild.exe", run.build);
+        assertTrue(run.launcher.commands.isEmpty());
+    }
+
+    @Test
+    @WithJenkins
+    void secretIsMaskedInTheMessageOfAStoppedBuild(JenkinsRule r) throws Exception {
+        FreeStyleProject p = r.createFreeStyleProject();
+        p.addProperty(new ParametersDefinitionProperty(new PasswordParameterDefinition("SECRET", "hunter\" 2", null)));
+        Run run = run(r, p, new MsBuildBuilder(null, null, "/t:${SECRET}", false, false, false, true), null);
+
+        r.assertBuildStatus(Result.FAILURE, run.build);
+        r.assertLogContains("The argument ****** cannot be passed to msbuild.exe", run.build);
+        r.assertLogNotContains("hunter", run.build);
+        assertTrue(run.launcher.commands.isEmpty());
     }
 
     @Test

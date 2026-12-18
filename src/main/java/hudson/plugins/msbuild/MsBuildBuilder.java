@@ -582,7 +582,7 @@ public class MsBuildBuilder extends Builder {
                 return i;
             }
         }
-        return pieces.size() > given.size() ? given.size() - 1 : -1;
+        return -1;
     }
 
     /**
