@@ -181,6 +181,16 @@ class MsBuildBuilderTest {
         assertEquals("/p:A=1;B=2;C=3", MsBuildBuilder.expandArgument("/p:${PROPS};C=3", expand));
         // other switches are not lists of name=value
         assertEquals("/t:1;Injected=yes", MsBuildBuilder.expandArgument("/t:${V}", expand));
+        // msbuild.exe drops quotes around the whole argument, so they do not keep the value together
+        assertEquals("/p:V=\"1;Injected=yes\"", MsBuildBuilder.expandArgument("\"/p:V=${V}\"", expand));
+        assertEquals("/p:T=a b", MsBuildBuilder.expandArgument("\"/p:T=${SP}\"", expand));
+        assertEquals("\"/t:${V}\"".replace("${V}", "1;Injected=yes"),
+                MsBuildBuilder.expandArgument("\"/t:${V}\"", expand));
+        assertEquals("x\"y:1.0", MsBuildBuilder.expandArgument("x\"y:${OK}", expand));
+        // other quotes in the name of the switch cannot be told apart
+        assertNull(MsBuildBuilder.expandArgument("/\"p\":V=${V}", expand));
+        assertNull(MsBuildBuilder.expandArgument("\"/p:V=\"${V}", expand));
+        assertNull(MsBuildBuilder.expandArgument("\"/p:A=\"x\";V=${V}\"", expand));
         // a quote of its own could close the quotes again
         assertNull(MsBuildBuilder.expandArgument("/p:V=${Q}", expand));
         assertNull(MsBuildBuilder.expandArgument("/p:D=\"x;${IN}\"", expand));
@@ -777,6 +787,14 @@ class MsBuildBuilderTest {
                     : List.of("/p:V=" + value + ";W=" + value, "/p:A=1;B=2"), msBuildArgv(line(run)), line(run));
             assertTrue(line(run).contains("/p:V=\"" + value + "\""), line(run));
         }
+
+        // escaped quotes around the whole switch
+        FreeStyleProject wrapped = r.createFreeStyleProject();
+        wrapped.addProperty(new ParametersDefinitionProperty(new StringParameterDefinition("V", value)));
+        Run whole = run(r, wrapped, new MsBuildBuilder(null, null, "\\\"/p:V=${V}\\\"", false, false, false, true),
+                null);
+        assertEquals(List.of("/p:V=" + value), msBuildArgv(line(whole)), line(whole));
+        assertTrue(line(whole).contains(" /p:V=\"" + value + "\" "), line(whole));
 
         FreeStyleProject p = r.createFreeStyleProject();
         p.addProperty(new ParametersDefinitionProperty(

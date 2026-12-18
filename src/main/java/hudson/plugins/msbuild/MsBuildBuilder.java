@@ -460,12 +460,26 @@ public class MsBuildBuilder extends Builder {
      * Expands an argument. msbuild.exe splits a property switch like {@code /p:A=1;B=2} at every {@code ;} and
      * {@code ,} outside quotes, so the value of a variable after a {@code =}, like {@code /p:V=${VERSION}}, is put
      * in quotes when it has one: it cannot add properties of its own. A variable that is a whole property, like
-     * {@code /p:${PROPERTIES}}, is meant to hold several. Returns {@code null} when a value cannot be passed.
+     * {@code /p:${PROPERTIES}}, is meant to hold several. Returns {@code null} when a value cannot be passed, or
+     * when quotes in the name of the switch leave open how msbuild.exe reads the rest.
      */
     @CheckForNull
     static String expandArgument(String template, UnaryOperator<String> expand) {
+        int colon = template.indexOf(':');
+        if (colon < 0 || template.indexOf('$') < 0 && template.indexOf('%') < 0) {
+            return expand.apply(template);
+        }
+        String name = template.substring(0, colon + 1);
+        if (name.indexOf('"') >= 0 && PROPERTY_SWITCH.matcher(name.replace("\"", "")).matches()) {
+            // msbuild.exe drops quotes that open in the name of a switch, so they protect no ; or , after it;
+            // a pair around the whole argument means the same as none
+            if (!template.endsWith("\"") || template.indexOf('"', 1) != template.length() - 1) {
+                return null;
+            }
+            template = template.substring(1, template.length() - 1);
+        }
         Matcher m = PROPERTY_SWITCH.matcher(template);
-        if (!m.lookingAt() || template.indexOf('$') < 0 && template.indexOf('%') < 0) {
+        if (!m.lookingAt()) {
             return expand.apply(template);
         }
         List<String> names = new ArrayList<>();
