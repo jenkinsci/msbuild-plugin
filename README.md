@@ -50,7 +50,7 @@ To use this plugin, specify the location directory of MSBuild.exe on Jenkins' co
 
 ### Troubleshooting
 
-- When using Command Line Arguments, bear in mind that special characters are treated like in Unix, so they will need to be escaped using the backslash.
+- Command Line Arguments are split at white space outside double quotes, like on the Windows command line. A backslash is literal, except before a double quote: `\"` is a literal quote. An argument that is only a variable, such as `${MSBUILD_ARGS}`, can hold several arguments; put it in double quotes, such as `"${OUT_DIR}"`, to keep its value one argument.
 
 ### Process Stall when using Multicore Builds
 

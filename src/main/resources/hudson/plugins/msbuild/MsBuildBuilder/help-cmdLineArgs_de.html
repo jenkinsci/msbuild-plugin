@@ -3,4 +3,33 @@
         Dies ist eine durch Leerzeichen getrennte Liste von Befehlszeilenargumenten, die Sie angeben können.
         Diese können dieselben sein, wie wenn Sie MSBuild über die Befehlszeile ausführen würden.
     </p>
+    <p>
+        Ein Argument, das nur aus einer Variablen oder einem Build-Parameter besteht, etwa
+        <code>${MSBUILD_ARGS}</code>, <code>$MSBUILD_ARGS</code> oder <code>%MSBUILD_ARGS%</code>, kann mehrere
+        Argumente enthalten: Sein Wert wird wie dieses Feld an Leerraum getrennt, doppelte Anführungszeichen
+        halten Text zusammen. Ein leerer Wert fügt kein Argument hinzu, eine unbekannte Variable wird unverändert
+        übergeben. Setzen Sie die Variable in doppelte Anführungszeichen, etwa <code>"${OUT_DIR}"</code>, um ihren
+        Wert als ein Argument zu übergeben, zum Beispiel einen Pfad mit Leerzeichen.
+        Ein Argument bleiben: eine Variable innerhalb eines längeren Arguments, etwa
+        <code>/p:Version=${VERSION}</code>; ein Teilstring oder eine Ersetzung von cmd.exe, etwa
+        <code>%NAME:~0,5%</code>; ein Passwort; und ein Wert, in dem ein Build-Parameter verschieben würde, wo
+        Argumente beginnen oder enden, etwa <code>MSBUILD_ARGS=/p:V=${VERSION} /t:Build</code>, wenn
+        <code>VERSION</code> ein Leerzeichen enthält.
+    </p>
+    <p>
+        Um ein doppeltes Anführungszeichen in einem Argument zu behalten, schreiben Sie <code>\"</code>, etwa
+        <code>/p:DefineConstants=\"A;B\"</code>. Solche Anführungszeichen und die im Wert einer Variablen müssen
+        Paare bilden, ohne <code>\</code> davor und ohne <code>&amp; | &lt; &gt; ^ %</code> im Argument.
+        <code>\"</code> hält Text nicht zusammen: Für ein Leerzeichen dazwischen setzen Sie zusätzlich das ganze
+        Argument in doppelte Anführungszeichen, etwa <code>"/p:Title=\"a b\""</code>. Sonst bricht der Build ab,
+        weil msbuild.exe das Argument nicht wie geschrieben lesen würde.
+    </p>
+    <p>
+        msbuild.exe trennt einen Eigenschaftsschalter an jedem <code>;</code> und <code>,</code>. Der Wert einer
+        Variablen nach einem <code>=</code>, wie in <code>/p:DefineConstants=${DEFINES}</code>, wird deshalb in
+        doppelte Anführungszeichen gesetzt, wenn er eines enthält: Er bleibt ein Wert und kann keine Eigenschaften
+        hinzufügen. Enthält der Wert außerdem ein doppeltes Anführungszeichen und ein <code>;</code> oder
+        <code>,</code> außerhalb seiner Anführungszeichen, bricht der Build ab. Eine Variable, die eine ganze
+        Eigenschaft ist, wie in <code>/p:${PROPERTIES}</code>, kann mehrere enthalten: <code>A=1;B=2</code>.
+    </p>
 </div>
