@@ -7,8 +7,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -52,6 +54,14 @@ class MsBuildConsoleParserTest {
 
         assertEquals(1, parser.getNumberOfWarnings());
         assertEquals(12, parser.getNumberOfErrors());
+    }
+
+    @Test
+    void longRunOfDigitsIsFast() {
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            feed("9".repeat(200_000), "x" + "1".repeat(5) + " Warning(s)");
+            assertEquals(11111, parser.getNumberOfWarnings());
+        });
     }
 
     @Test
