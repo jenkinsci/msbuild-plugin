@@ -178,6 +178,37 @@ class MsBuildBuilderTest {
     }
 
     @Test
+    void escapedQuotesKeepTextTogether() {
+        assertArrayEquals(new String[] {"/p:T=\"a b\"", "/m"}, MsBuildBuilder.tokenizeArgs("/p:T=\\\"a b\\\" /m"));
+        assertArrayEquals(new String[] {"/p:D=\"A=1;B=two words\""},
+                MsBuildBuilder.tokenizeArgs("/p:D=\\\"A=1;B=two words\\\""));
+        assertArrayEquals(new String[] {"/p:T=\"a\"", "b"}, MsBuildBuilder.tokenizeArgs("/p:T=\\\"a\\\" b"));
+        assertArrayEquals(new String[] {"/p:T=a \"b c\" d", "/m"},
+                MsBuildBuilder.tokenizeArgs("\"/p:T=a \\\"b c\\\" d\" /m"));
+        // one without its pair takes the rest, which then cannot be passed
+        assertArrayEquals(new String[] {"/p:T=a\"b /m"}, MsBuildBuilder.tokenizeArgs("/p:T=a\\\"b /m"));
+    }
+
+    @Test
+    void misreadArgument() {
+        // as msbuild.exe reads its command line: every argument comes back as it was given
+        assertEquals(-1, MsBuildBuilder.misreadArgument(new ArgumentListBuilder("msbuild.exe", "/m", "/p:T=a b",
+                "/p:D=\"A;B\"", "/p:T=\"a b\"", "/p:T=say \"hi\"", "/p:T=\"100%\"", "/p:O=C:\\my out\\",
+                "/p:V=1\u00A0x", "/p:B=%PATH% 100%", "t.proj")));
+        // "" inside the quotes cmd.exe needs ends them: the rest would be a switch of its own
+        assertEquals(2, MsBuildBuilder.misreadArgument(
+                new ArgumentListBuilder("msbuild.exe", "/m", "/p:V=a\" -t:Evil", "t.proj")));
+        assertEquals(1, MsBuildBuilder.misreadArgument(new ArgumentListBuilder("msbuild.exe", "/p:V=a\"b", "t.proj")));
+        assertEquals(1, MsBuildBuilder.misreadArgument(new ArgumentListBuilder("msbuild.exe", "\"x.sln")));
+        assertEquals(1, MsBuildBuilder.misreadArgument(new ArgumentListBuilder("msbuild.exe", "/p:X=\\\"q\\\"")));
+        // msbuild.exe splits the parameters of a switch at ; and , by rules of their own
+        assertEquals(1, MsBuildBuilder.misreadArgument(
+                new ArgumentListBuilder("msbuild.exe", "/p:V=a b\";Injected=yes;\"", "t.proj")));
+        assertEquals(1, MsBuildBuilder.misreadArgument(
+                new ArgumentListBuilder("msbuild.exe", "/t:a b\",Evil,\"", "t.proj")));
+    }
+
+    @Test
     void passesAsWritten() {
         assertTrue(MsBuildBuilder.passesAsWritten("/p:DefineConstants=\"A;B\""));
         assertTrue(MsBuildBuilder.passesAsWritten("/p:A=\"x y\""));
@@ -741,7 +772,7 @@ class MsBuildBuilderTest {
     void escapedQuotesCannotInjectCommands(JenkinsRule r) throws Exception {
         // only quotes that pair up around text without cmd.exe metacharacters pass; cmd.exe needs any other quote
         // doubled, which msbuild.exe would take as the end of the quotes, so the build stops
-        for (String args : new String[] {"/p:X=\\\"${A}\\\"", "/p:Y=\\\"${B}\\\"", "/p:Z=\\\"a\\\"b\\\""}) {
+        for (String args : new String[] {"/p:X=\\\"${A}\\\"", "/p:Z=\\\"a\\\"b\\\"", "/p:X=${A}"}) {
             FreeStyleProject p = r.createFreeStyleProject();
             p.addProperty(new ParametersDefinitionProperty(new StringParameterDefinition("A", "\" & calc & \""),
                     new StringParameterDefinition("B", "%PATH%")));
@@ -752,6 +783,17 @@ class MsBuildBuilderTest {
         }
         Run run = run(r, new MsBuildBuilder(null, null, "/p:W=\\\"a\\\" c", false, false, false, true));
         assertTrue(line(run).contains(" /p:W=\"a\" c "), line(run));
+
+        // quoted for cmd.exe, and msbuild.exe still reads the one argument that was given
+        FreeStyleProject p = r.createFreeStyleProject();
+        p.addProperty(new ParametersDefinitionProperty(new StringParameterDefinition("B", "%PATH%"),
+                new StringParameterDefinition("M", "calc & say \"hi\"")));
+        run = run(r, p, new MsBuildBuilder(null, null, "/p:Y=\\\"${B}\\\" /p:T=${M}", false, false, false, true), null);
+        assertTrue(line(run).contains(" \"/p:Y=\"\"%\"P\"ATH%\"\"\" \"/p:T=calc & say \"\"hi\"\"\" "), line(run));
+        assertEquals(List.of("/p:Y=\"%PATH%\"", "/p:T=calc & say \"hi\""), msBuildArgv(line(run)));
+
+        // text after such a quote would be outside the quotes for msbuild.exe
+        assertEquals(1, MsBuildBuilder.misreadArgument(new ArgumentListBuilder("msbuild.exe", "/p:T=say \"hi\" & calc")));
     }
 
     @Test

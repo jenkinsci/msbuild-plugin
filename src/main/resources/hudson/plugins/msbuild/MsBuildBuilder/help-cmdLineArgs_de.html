@@ -17,12 +17,14 @@
         <code>VERSION</code> ein Leerzeichen enthält.
     </p>
     <p>
-        Um ein doppeltes Anführungszeichen in einem Argument zu behalten, schreiben Sie <code>\"</code>, etwa
-        <code>/p:DefineConstants=\"A;B\"</code>. Solche Anführungszeichen und die im Wert einer Variablen müssen
-        Paare bilden, ohne <code>\</code> davor und ohne <code>&amp; | &lt; &gt; ^ %</code> im Argument.
-        <code>\"</code> hält Text nicht zusammen: Für ein Leerzeichen dazwischen setzen Sie zusätzlich das ganze
-        Argument in doppelte Anführungszeichen, etwa <code>"/p:Title=\"a b\""</code>. Sonst bricht der Build ab,
-        weil msbuild.exe das Argument nicht wie geschrieben lesen würde.
+        Um ein doppeltes Anführungszeichen in einem Argument zu behalten, schreiben Sie <code>\"</code>. Ein Paar
+        <code>\"</code> hält den Text dazwischen zusammen und erreicht msbuild.exe als dessen eigene
+        Anführungszeichen: <code>/p:DefineConstants=\"A;B\"</code> setzt <code>A;B</code>, und
+        <code>/p:Title=\"a b\"</code> setzt <code>a b</code>. Mit einem der Zeichen <code>&amp; | &lt; &gt; ^ %</code>
+        im Argument werden die Anführungszeichen Teil des Wertes. Der Build bricht ab, wenn msbuild.exe ein Argument
+        mit doppeltem Anführungszeichen nicht so lesen würde, wie es angegeben ist, zum Beispiel bei einem
+        Anführungszeichen ohne Gegenstück oder bei einem Anführungszeichen im Wert einer Variablen, dem ein
+        Leerzeichen folgt oder das zusammen mit <code>;</code> oder <code>,</code> steht.
     </p>
     <p>
         msbuild.exe trennt einen Eigenschaftsschalter an jedem <code>;</code> und <code>,</code>. Der Wert einer

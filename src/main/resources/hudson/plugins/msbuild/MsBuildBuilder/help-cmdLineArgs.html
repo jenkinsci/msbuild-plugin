@@ -15,12 +15,13 @@
         <code>MSBUILD_ARGS=/p:V=${VERSION} /t:Build</code> when <code>VERSION</code> has a space.
     </p>
     <p>
-        To keep a double quote in an argument, write <code>\"</code>, like
-        <code>/p:DefineConstants=\"A;B\"</code>. Such quotes, and quotes in the value of a variable, have to come
-        in pairs, without <code>\</code> before them and without <code>&amp; | &lt; &gt; ^ %</code> in the argument.
-        <code>\"</code> does not keep text together: for a space between them, put the whole argument in double
-        quotes too, like <code>"/p:Title=\"a b\""</code>. Otherwise the build stops, because msbuild.exe would not
-        read the argument as written.
+        To keep a double quote in an argument, write <code>\"</code>. A pair of <code>\"</code> keeps the text
+        between them together and reaches msbuild.exe as its own quotes:
+        <code>/p:DefineConstants=\"A;B\"</code> sets <code>A;B</code>, and <code>/p:Title=\"a b\"</code> sets
+        <code>a b</code>. With one of <code>&amp; | &lt; &gt; ^ %</code> in the argument, the quotes become part
+        of the value. The build stops when msbuild.exe would not read an argument with a double quote as it was
+        given, for example with a quote that has no pair, or with a quote in the value of a variable that is
+        followed by a space or stands together with <code>;</code> or <code>,</code>.
     </p>
     <p>
         msbuild.exe splits a property switch at every <code>;</code> and <code>,</code>. The value of a variable

@@ -17,12 +17,14 @@
         <code>VERSION</code> contient un espace.
     </p>
     <p>
-        Pour garder un guillemet double dans un argument, écrivez <code>\"</code>, comme
-        <code>/p:DefineConstants=\"A;B\"</code>. Ces guillemets, et ceux de la valeur d'une variable, doivent
-        former des paires, sans <code>\</code> devant et sans <code>&amp; | &lt; &gt; ^ %</code> dans l'argument.
-        <code>\"</code> ne regroupe pas le texte : pour un espace entre eux, mettez en plus tout l'argument entre
-        guillemets doubles, comme <code>"/p:Title=\"a b\""</code>. Sinon le build s'arrête, car msbuild.exe ne
-        lirait pas l'argument tel qu'il est écrit.
+        Pour garder un guillemet double dans un argument, écrivez <code>\"</code>. Une paire de <code>\"</code>
+        regroupe le texte qu'elle entoure et arrive à msbuild.exe comme ses propres guillemets :
+        <code>/p:DefineConstants=\"A;B\"</code> donne <code>A;B</code>, et <code>/p:Title=\"a b\"</code> donne
+        <code>a b</code>. Avec l'un des caractères <code>&amp; | &lt; &gt; ^ %</code> dans l'argument, les
+        guillemets font partie de la valeur. Le build s'arrête quand msbuild.exe ne lirait pas un argument
+        contenant un guillemet double tel qu'il est donné, par exemple avec un guillemet sans son pendant, ou avec
+        un guillemet dans la valeur d'une variable suivi d'un espace ou accompagné de <code>;</code> ou
+        <code>,</code>.
     </p>
     <p>
         msbuild.exe découpe un commutateur de propriétés à chaque <code>;</code> et <code>,</code>. La valeur d'une

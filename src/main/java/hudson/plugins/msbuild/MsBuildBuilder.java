@@ -389,11 +389,11 @@ public class MsBuildBuilder extends Builder {
             }
         }
 
-        int unpassable = unpassableArgument(args);
+        int unpassable = misreadArgument(args);
         if (unpassable >= 0) {
             listener.fatalError("The argument %s cannot be passed to msbuild.exe: it has a double quote that msbuild.exe"
-                    + " would not read as written. Write quotes in pairs, without a space outside them and without"
-                    + " \\ before them, like /p:Name=\"a b\"",
+                    + " would not read as written. Write quotes in pairs, like /p:Name=\\\"a b\\\", and keep a quote in"
+                    + " the value of a variable away from ; and ,",
                     args.toMaskArray()[unpassable] ? "******" : args.toList().get(unpassable));
             build.setResult(Result.FAILURE);
             return false;
@@ -559,18 +559,101 @@ public class MsBuildBuilder extends Builder {
     }
 
     /**
-     * The first argument after msbuild.exe with a quote that does not pass as written, or -1. cmd.exe needs such a
-     * quote doubled inside quotes, and msbuild.exe would end the quotes there, so the rest of a parameter value could
-     * become a switch of its own.
+     * The first argument after msbuild.exe that msbuild.exe would not read as it was given, or -1. The command is
+     * split like msbuild.exe splits its own command line: each argument has to come back as one piece, unquoted to
+     * its text when cmd.exe needed it quoted. Such an argument must not hold a quote together with {@code ;} or
+     * {@code ,}, where msbuild.exe splits the parameters of a switch by rules of their own.
      */
-    static int unpassableArgument(ArgumentListBuilder args) {
-        List<String> list = args.toList();
-        for (int i = 1; i < list.size(); i++) {
-            if (list.get(i).indexOf('"') >= 0 && !passesAsWritten(list.get(i))) {
+    static int misreadArgument(ArgumentListBuilder args) {
+        List<String> given = args.toList();
+        List<String> written = toWindowsCommand(args.clone(), 0).toList();
+        StringBuilder line = new StringBuilder("msbuild.exe");
+        for (int i = 1; i < given.size(); i++) {
+            // [cmd.exe, /C, "msbuild.exe, argument, ...]
+            line.append(' ').append(written.get(i + 2));
+        }
+        // cmd.exe leaves the space before && in the command line of msbuild.exe
+        List<String> pieces = splitUnquoted(line.append(' ').toString());
+        for (int i = 1; i < given.size(); i++) {
+            String arg = given.get(i);
+            boolean asWritten = written.get(i + 2).equals(arg);
+            if (i >= pieces.size() || !(asWritten ? pieces.get(i) : unquote(pieces.get(i))).equals(arg)
+                    || !asWritten && arg.indexOf('"') >= 0 && (arg.indexOf(';') >= 0 || arg.indexOf(',') >= 0)) {
                 return i;
             }
         }
-        return -1;
+        return pieces.size() > given.size() ? given.size() - 1 : -1;
+    }
+
+    /**
+     * QuotingUtilities.SplitUnquoted of msbuild.exe: splits at white space outside quotes and keeps the quotes.
+     * {@code ""} inside quotes is one literal quote that also ends them; a quote after an odd number of backslashes
+     * is literal. A quote left open takes the rest of the line into its piece.
+     */
+    static List<String> splitUnquoted(String line) {
+        List<String> pieces = new ArrayList<>();
+        StringBuilder piece = new StringBuilder();
+        boolean quoted = false;
+        int backslashes = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '\\') {
+                piece.append(c);
+                backslashes++;
+                continue;
+            }
+            if (c == '"') {
+                piece.append(c);
+                if (backslashes % 2 == 0) {
+                    if (quoted && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                        piece.append('"');
+                        i++;
+                    }
+                    quoted = !quoted;
+                }
+            } else if (!quoted && isDotNetWhiteSpace(c)) {
+                if (piece.length() > 0) {
+                    pieces.add(piece.toString());
+                    piece.setLength(0);
+                }
+            } else {
+                piece.append(c);
+            }
+            backslashes = 0;
+        }
+        if (piece.length() > 0) {
+            pieces.add(piece.toString());
+        }
+        return pieces;
+    }
+
+    /** QuotingUtilities.Unquote of msbuild.exe: removes the quotes that open and close, and the escaping backslashes. */
+    static String unquote(String piece) {
+        StringBuilder text = new StringBuilder();
+        boolean quoted = false;
+        int backslashes = 0;
+        for (int i = 0; i < piece.length(); i++) {
+            char c = piece.charAt(i);
+            if (c == '\\') {
+                backslashes++;
+            } else if (c == '"') {
+                text.append("\\".repeat(backslashes / 2));
+                if (backslashes % 2 == 0) {
+                    if (quoted && i + 1 < piece.length() && piece.charAt(i + 1) == '"') {
+                        text.append('"');
+                        i++;
+                    }
+                    quoted = !quoted;
+                } else {
+                    text.append('"');
+                }
+                backslashes = 0;
+            } else {
+                text.append("\\".repeat(backslashes)).append(c);
+                backslashes = 0;
+            }
+        }
+        return text.append("\\".repeat(backslashes)).toString();
     }
 
     /** Values of the given secrets, as they can occur in an argument. */
@@ -702,6 +785,7 @@ public class MsBuildBuilder extends Builder {
      * Splits on whitespace outside double quotes and removes the quotes, like the Windows command line.
      * Backslashes are literal, so paths like {@code bin\} or {@code \\server\share} keep them, except before a
      * quote: {@code \"} is a literal quote and {@code \\"} a backslash followed by a quote that opens or closes.
+     * A pair of {@code \"} keeps the text between them together, like a pair of quotes.
      */
     @NonNull
     static String[] tokenizeArgs(String args) {
@@ -721,6 +805,8 @@ public class MsBuildBuilder extends Builder {
         StringBuilder token = new StringBuilder();
         boolean quoted = false;
         boolean inToken = false;
+        // between a pair of \" white space does not separate, as when cmd.exe and msbuild.exe read them before 1.45
+        boolean literal = false;
         for (int i = 0; i < args.length(); i++) {
             char c = args.charAt(i);
             if (c == '\\') {
@@ -733,6 +819,7 @@ public class MsBuildBuilder extends Builder {
                 token.append("\\".repeat(beforeQuote ? backslashes / 2 : backslashes));
                 if (beforeQuote && backslashes % 2 != 0) {
                     token.append('"');
+                    literal = !literal;
                     end++;
                 }
                 inToken = true;
@@ -742,7 +829,7 @@ public class MsBuildBuilder extends Builder {
                 quoted = !quoted;
                 inToken = true;
                 quotedTokens.set(tokens.size());
-            } else if (Character.isWhitespace(c) && !quoted) {
+            } else if (Character.isWhitespace(c) && !quoted && !literal) {
                 if (inToken) {
                     tokens.add(token.toString());
                     token.setLength(0);
