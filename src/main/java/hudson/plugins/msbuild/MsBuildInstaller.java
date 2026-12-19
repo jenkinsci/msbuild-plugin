@@ -168,8 +168,9 @@ public class MsBuildInstaller extends ToolInstaller {
 
         if (!installed) {
             String[] requiredArgs = { "--quiet", "--wait", "--norestart" };
+            // split like the Windows command line: a path ending in \ does not swallow the argument after it
             ArgumentListBuilder installArguments = new ArgumentListBuilder()
-                    .addTokenized(ensureArguments(givenArguments, requiredArgs));
+                    .add(MsBuildBuilder.tokenizeArgs(ensureArguments(givenArguments, requiredArgs)));
             if (extractInstallPath(givenArguments) == null) {
                 // pin the default, so MSBuild.exe is found where the installer put it
                 installArguments.add("--installPath", installPath);

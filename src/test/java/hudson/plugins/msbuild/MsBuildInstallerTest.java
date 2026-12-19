@@ -268,6 +268,18 @@ class MsBuildInstallerTest {
     }
 
     @Test
+    void pathEndingInBackslashKeepsNextArgument() throws Exception {
+        Install install = new Install();
+        install.installer.setAdditionalArguments(
+                "--installPath \"" + install.installDir + "\" --path cache=D:\\c\\ --add A");
+
+        install.run();
+
+        assertEquals(List.of("--installPath", install.installDir.toString(), "--path", "cache=D:\\c\\", "--add", "A",
+                "--quiet", "--wait", "--norestart"), install.arguments(0));
+    }
+
+    @Test
     void freshInstall() throws Exception {
         Install install = new Install();
         install.installer.setVsconfig("{\"components\":[]}");
