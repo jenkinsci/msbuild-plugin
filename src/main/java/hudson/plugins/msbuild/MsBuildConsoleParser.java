@@ -38,8 +38,9 @@ import java.util.regex.Pattern;
  * @author Damien Finck
  */
 public class MsBuildConsoleParser extends LineTransformationOutputStream {
-    private static final Pattern WARNINGS = Pattern.compile("(\\d+)\\sWarning\\(s\\)");
-    private static final Pattern ERRORS = Pattern.compile("(\\d+)\\sError\\(s\\)");
+    // a number starts where no digit precedes it; trying every digit of a 20,000 digit line took seconds
+    private static final Pattern WARNINGS = Pattern.compile("(?<!\\d)(\\d+)\\sWarning\\(s\\)");
+    private static final Pattern ERRORS = Pattern.compile("(?<!\\d)(\\d+)\\sError\\(s\\)");
 
     private final OutputStream out;
     private final Charset charset;

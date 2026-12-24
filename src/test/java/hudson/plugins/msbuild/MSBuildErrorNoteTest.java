@@ -3,10 +3,13 @@ package hudson.plugins.msbuild;
 import hudson.MarkupText;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.regex.Matcher;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class MSBuildErrorNoteTest {
 
@@ -20,6 +23,16 @@ class MSBuildErrorNoteTest {
         assertEquals("CS1234", matcher.group(2), "Error code should match");
         assertEquals("CS", matcher.group(3), "Error code prefix should match");
         assertEquals("Some error message", matcher.group(4), "Error message should match");
+    }
+
+    @Test
+    void longWhiteSpaceLineIsFast() {
+        String spaces = " ".repeat(200_000);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertFalse(MSBuildErrorNote.PATTERN.matcher(spaces).matches());
+            assertTrue(MSBuildErrorNote.PATTERN.matcher(spaces + "a.cs(1): error CS1: x").matches());
+            assertTrue(MSBuildErrorNote.PATTERN.matcher("   error MSB1: x").matches());
+        });
     }
 
     @Test

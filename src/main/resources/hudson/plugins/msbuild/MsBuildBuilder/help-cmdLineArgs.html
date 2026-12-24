@@ -3,4 +3,31 @@
         This is a whitespace separated-list of command-line arguments you can specify.
         These can be the same as if you were to run MSBuild from the command line.
     </p>
+    <p>
+        An argument that is only a variable or build parameter, such as <code>${MSBUILD_ARGS}</code>,
+        <code>$MSBUILD_ARGS</code> or <code>%MSBUILD_ARGS%</code>, can hold several arguments: its value is split
+        at white space like this field, and double quotes in it keep text together. An empty value adds no
+        argument, and an unknown variable is passed as written. Put the variable in double quotes, such as
+        <code>"${OUT_DIR}"</code>, to pass its value as one argument, for example a path with spaces.
+        These stay one argument: a variable inside a larger argument, such as <code>/p:Version=${VERSION}</code>;
+        a cmd.exe substring or replacement, such as <code>%NAME:~0,5%</code>; a password; and a value in which a
+        build parameter would change where the arguments start or end, such as
+        <code>MSBUILD_ARGS=/p:V=${VERSION} /t:Build</code> when <code>VERSION</code> has a space.
+    </p>
+    <p>
+        To keep a double quote in an argument, write <code>\"</code>. A pair of <code>\"</code> keeps the text
+        between them together and reaches msbuild.exe as its own quotes:
+        <code>/p:DefineConstants=\"A;B\"</code> sets <code>A;B</code>, and <code>/p:Title=\"a b\"</code> sets
+        <code>a b</code>. With one of <code>&amp; | &lt; &gt; ^ %</code> in the argument, the quotes become part
+        of the value. The build stops when msbuild.exe would not read an argument with a double quote as it was
+        given, for example with a quote that has no pair, or with a quote in the value of a variable that is
+        followed by a space or stands together with <code>;</code> or <code>,</code>.
+    </p>
+    <p>
+        msbuild.exe splits a property switch at every <code>;</code> and <code>,</code>. The value of a variable
+        after a <code>=</code>, as in <code>/p:DefineConstants=${DEFINES}</code>, is therefore put in double quotes
+        when it has one, so it stays one value and cannot add properties. If the value also has a double quote,
+        and a <code>;</code> or <code>,</code> outside its quotes, the build stops. A variable that is a whole
+        property, as in <code>/p:${PROPERTIES}</code>, can hold several: <code>A=1;B=2</code>.
+    </p>
 </div>

@@ -3,4 +3,35 @@
         Il s'agit d'une liste d'arguments séparée par un espace que vous pouvez spécifier.<br/>
         Ce sont les mêmes arguments que vous pouvez utiliser depuis la ligne de commande.
     </p>
+    <p>
+        Un argument composé uniquement d'une variable ou d'un paramètre de build, comme
+        <code>${MSBUILD_ARGS}</code>, <code>$MSBUILD_ARGS</code> ou <code>%MSBUILD_ARGS%</code>, peut contenir
+        plusieurs arguments : sa valeur est découpée aux blancs comme ce champ, et les guillemets doubles
+        regroupent le texte. Une valeur vide n'ajoute aucun argument, et une variable inconnue est passée telle
+        quelle. Mettez la variable entre guillemets doubles, comme <code>"${OUT_DIR}"</code>, pour passer sa valeur
+        comme un seul argument, par exemple un chemin contenant des espaces.
+        Restent un seul argument : une variable à l'intérieur d'un argument plus long, comme
+        <code>/p:Version=${VERSION}</code> ; une sous-chaîne ou un remplacement de cmd.exe, comme
+        <code>%NAME:~0,5%</code> ; un mot de passe ; et une valeur dans laquelle un paramètre de build déplacerait
+        le début ou la fin des arguments, comme <code>MSBUILD_ARGS=/p:V=${VERSION} /t:Build</code> quand
+        <code>VERSION</code> contient un espace.
+    </p>
+    <p>
+        Pour garder un guillemet double dans un argument, écrivez <code>\"</code>. Une paire de <code>\"</code>
+        regroupe le texte qu'elle entoure et arrive à msbuild.exe comme ses propres guillemets :
+        <code>/p:DefineConstants=\"A;B\"</code> donne <code>A;B</code>, et <code>/p:Title=\"a b\"</code> donne
+        <code>a b</code>. Avec l'un des caractères <code>&amp; | &lt; &gt; ^ %</code> dans l'argument, les
+        guillemets font partie de la valeur. Le build s'arrête quand msbuild.exe ne lirait pas un argument
+        contenant un guillemet double tel qu'il est donné, par exemple avec un guillemet sans son pendant, ou avec
+        un guillemet dans la valeur d'une variable suivi d'un espace ou accompagné de <code>;</code> ou
+        <code>,</code>.
+    </p>
+    <p>
+        msbuild.exe découpe un commutateur de propriétés à chaque <code>;</code> et <code>,</code>. La valeur d'une
+        variable après un <code>=</code>, comme dans <code>/p:DefineConstants=${DEFINES}</code>, est donc mise entre
+        guillemets doubles quand elle en contient : elle reste une seule valeur et ne peut pas ajouter de
+        propriétés. Si la valeur contient aussi un guillemet double, et un <code>;</code> ou <code>,</code> hors de
+        ses guillemets, le build s'arrête. Une variable qui est une propriété entière, comme dans
+        <code>/p:${PROPERTIES}</code>, peut en contenir plusieurs : <code>A=1;B=2</code>.
+    </p>
 </div>
